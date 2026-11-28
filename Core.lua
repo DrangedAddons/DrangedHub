@@ -282,34 +282,119 @@ function NS.Scan()
     end
     table.sort(list, function(a, b) return a.title:lower() < b.title:lower() end)
     NS.addons, NS.byName = list, byName
+    -- what the game had each one set to when this UI loaded: a switch that
+    -- differs from this is waiting for a reload
+    for _, entry in ipairs(list) do entry.enabled = NS.IsEnabled(entry.name) end
 end
 
 ---------------------------------------------------------
 --  SECTION: Loading an addon or not
 ---------------------------------------------------------
 -- For this character; the game applies it at the next reload.
-function NS.IsEnabled(name)
-    local who = UnitName("player")
+--
+-- Clients differ in how the character is named to these calls: its GUID, its
+-- name, or not at all (every character). The wrong form does nothing and
+-- raises no error. So a read form is picked by asking about the hub itself
+-- (it's running, so it must read as on), and a write tries each form and
+-- reads the state back to see which one took.
+local FORMS = { "guid", "name", "all" }
+local readForm, writeForm
+local wanted = {}        -- addon -> on/off as switched this session
+local warned = {}
+
+local function Who(form)
+    if form == "guid" then return UnitGUID and UnitGUID("player") or nil end
+    if form == "name" then return UnitName("player") end
+    return nil
+end
+
+-- 0 off, 1 on for some characters, 2 on; nil when this form can't be read.
+local function StateWith(name, form)
+    local who = Who(form)
+    if form ~= "all" and not who then return nil end
+    local ok, state
     if C_AddOns and C_AddOns.GetAddOnEnableState then
-        local ok, state = pcall(C_AddOns.GetAddOnEnableState, name, who)
-        if ok and type(state) == "number" then return state > 0 end
+        if who then
+            ok, state = pcall(C_AddOns.GetAddOnEnableState, name, who)
+        else
+            ok, state = pcall(C_AddOns.GetAddOnEnableState, name)
+        end
+    elseif GetAddOnEnableState then
+        ok, state = pcall(GetAddOnEnableState, who, name)   -- the old order
     end
-    if GetAddOnEnableState then
-        local ok, state = pcall(GetAddOnEnableState, who, name)
-        if ok and type(state) == "number" then return state > 0 end
+    if ok and type(state) == "number" then return state end
+    return nil
+end
+
+local function State(name)
+    if not readForm then
+        for _, form in ipairs(FORMS) do
+            if (StateWith(ADDON, form) or 0) > 0 then
+                readForm = form
+                break
+            end
+        end
+        readForm = readForm or "none"
     end
+    if readForm == "none" then return nil end
+    return StateWith(name, readForm)
+end
+
+function NS.IsEnabled(name)
+    if wanted[name] ~= nil then return wanted[name] end
+    local state = State(name)
+    if state then return state > 0 end
     return IsLoaded(name) and true or false
 end
 
+-- Returns true when the game took the change.
 function NS.SetEnabled(name, on)
-    local who = UnitName("player")
+    on = on and true or false
     local fn
     if on then
         fn = (C_AddOns and C_AddOns.EnableAddOn) or EnableAddOn
     else
         fn = (C_AddOns and C_AddOns.DisableAddOn) or DisableAddOn
     end
-    if fn then pcall(fn, name, who) end
+    if not fn then return false end
+    local before = State(name)
+    local order = writeForm and { writeForm } or FORMS
+    for _, form in ipairs(order) do
+        local who = Who(form)
+        if form == "all" or who then
+            if who then pcall(fn, name, who) else pcall(fn, name) end
+            local after = State(name)
+            -- it took if the state moved, or now reads as what was asked for
+            if after == nil or after ~= before or (after > 0) == on then
+                writeForm = form
+                wanted[name] = on
+                if form == "all" and not warned.all then
+                    warned.all = true
+                    NS.Print("this client switches an addon on or off for every character, not only this one.")
+                end
+                return true
+            end
+        end
+    end
+    if not warned[name] then
+        warned[name] = true
+        NS.Print("|cffff4040the game didn't take that change for " .. name .. ".|r Use the game's own AddOns list for it.")
+    end
+    return false
+end
+
+-- The addons whose switch differs from what's loaded: a count, the entries,
+-- and a string that changes when the set does.
+function NS.Pending()
+    local list, sig = {}, {}
+    for _, entry in ipairs(NS.addons or {}) do
+        local on = NS.IsEnabled(entry.name)
+        if on ~= entry.enabled then
+            list[#list + 1] = entry
+            sig[#sig + 1] = entry.name .. (on and "+" or "-")
+        end
+    end
+    return #list, list, table.concat(sig, " ")
 end
 
 ---------------------------------------------------------

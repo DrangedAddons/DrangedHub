@@ -18,12 +18,14 @@ HERE = os.path.dirname(os.path.abspath(__file__)).replace("\\", "/")
 ROOT = os.path.dirname(os.path.dirname(HERE)).replace("\\", "/")
 
 bad = 0
-for look in ("none", "eui", "forever", "classic"):
+# every look, and each way a client can want the character named to the addon on/off calls
+for look, who in (("none", "guid"), ("eui", "guid"), ("forever", "name"), ("classic", "all")):
     rt = lua.LuaRuntime(unpack_returned_tuples=True)
     g = rt.globals()
     g.ADDON_DIR = ROOT
     g.MOCK = HERE + "/mock.lua"
     g.LOOK = look
+    g.WHO_FORM = who
     try:
         rt.execute(
             'local ok, err = xpcall(function() dofile("%s/smoke.lua") end, debug.traceback) '

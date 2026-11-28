@@ -249,6 +249,10 @@ function strtrim(s) return (s:gsub("^%s+", ""):gsub("%s+$", "")) end
 function InCombatLockdown() return false end
 function HideUIPanel(f) f:Hide() end
 function UnitName() return "Tester" end
+function UnitGUID() return "Player-1-0000ABCD" end
+StaticPopupDialogs = {}
+POPUPS = {}
+function StaticPopup_Show(which, text) POPUPS[#POPUPS + 1] = { which = which, text = text } end
 function IsShiftKeyDown() return false end
 function IsControlKeyDown() return false end
 function GetCursorPosition() return 0, 0 end
@@ -315,6 +319,12 @@ ADDONS = {
     { "ZoneStyle", "ZoneStyle", "Zone text", { Author = "Dranged", Version = "1.0.0" }, false },
 }
 ENABLED = {}
+WHO_FORM = WHO_FORM or "guid"
+function WhoOk(who)
+    if WHO_FORM == "guid" then return who == UnitGUID() end
+    if WHO_FORM == "name" then return who == UnitName() end
+    return who == nil
+end
 local function Find(x)
     if type(x) == "number" then return ADDONS[x] end
     for _, a in ipairs(ADDONS) do if a[1] == x then return a end end
@@ -324,9 +334,17 @@ C_AddOns = {
     GetAddOnInfo = function(i) local a = Find(i); return a[1], a[2], a[3] end,
     GetAddOnMetadata = function(n, field) local a = Find(n); return a and a[4][field] end,
     IsAddOnLoaded = function(n) local a = Find(n); return a and a[5] end,
-    GetAddOnEnableState = function(n) if ENABLED[n] ~= nil then return ENABLED[n] and 2 or 0 end local a = Find(n); return (a and a[5]) and 2 or 0 end,
-    EnableAddOn = function(n) ENABLED[n] = true end,
-    DisableAddOn = function(n) ENABLED[n] = false end,
+    -- WHO_FORM is how this pretend client wants the character named: "guid", "name" or "all"
+    -- (no character: every character). Any other form reads as off and changes nothing,
+    -- without an error, which is what the real clients do.
+    GetAddOnEnableState = function(n, who)
+        if not WhoOk(who) then return 0 end
+        if ENABLED[n] ~= nil then return ENABLED[n] and 2 or 0 end
+        local a = Find(n)
+        return (a and a[5]) and 2 or 0
+    end,
+    EnableAddOn = function(n, who) if WhoOk(who) then ENABLED[n] = true end end,
+    DisableAddOn = function(n, who) if WhoOk(who) then ENABLED[n] = false end end,
 }
 
 if LOOK ~= "none" then

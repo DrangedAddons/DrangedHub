@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.3
+- **Fixed:** the on/off switches under Overview > Installed addons did nothing. The hub named the character to the game in a form this client ignores, without an error. It now tries each form the game accepts and reads the state back to see which one took. If the game only takes the change for every character at once, it says so in chat once.
+- **A switch flips straight away** and its row says "on after a reload" or "off after a reload" until you reload.
+- **Closing the window with switches changed asks whether to reload now**, and names the addons turning on and off. Choosing Later isn't asked again unless you change something else.
+- **The Reload UI button** reads "Reload to apply (2)" while changes are waiting.
+- An addon that's switched on but not running now says why: "loads when needed" or "on, not loaded".
+
 ## 0.2.2
 - **Fixed:** addons whose `.toc` opens their settings with a slash command (AuctionatorSync, CastCount, ConfuciusSay, CrateCost, GroupHost, HoTForecast, ShoppingDock, ZoneStyle) showed "settings open in their own window" and chat said "no command /async (is the addon loaded?)". The hub looked commands up by walking the game's command list, which finds nothing on this client. Commands are now found through their `SLASH_` names, and typed into the chat box if that fails too.
 - If an addon's own way of opening its settings doesn't produce the window, the hub tries the way its built-in entry knows before giving up.

@@ -21,7 +21,7 @@ local current      -- the entry on show
 local pending      -- the entry to open on next show
 local listRows, listLabels = {}, {}
 local actionButtons = {}
-local Select, RefreshList
+local Select, RefreshList, AskReload
 
 ---------------------------------------------------------
 --  SECTION: Look
@@ -250,13 +250,20 @@ local function BuildHome()
         toggle:SetPoint("RIGHT", -6, 0)
         local state = UI.Text(row, "", "GameFontHighlightSmall")
         state:SetPoint("RIGHT", toggle, "LEFT", -10, 0)
+        local onDemand = C_AddOns and C_AddOns.IsAddOnLoadOnDemand and C_AddOns.IsAddOnLoadOnDemand(entry.name)
         UI.Track({ Refresh = function()
             local on = NS.IsEnabled(entry.name)
-            if on ~= entry.loaded then
-                state:SetText("reload to apply")
+            if on ~= entry.enabled then
+                state:SetText(on and "on after a reload" or "off after a reload")
                 state:SetTextColor(NS.AccentColor())
             else
-                state:SetText(on and "loaded" or "off")
+                if not on then
+                    state:SetText("off")
+                elseif entry.loaded then
+                    state:SetText("loaded")
+                else
+                    state:SetText(onDemand and "loads when needed" or "on, not loaded")
+                end
                 state:SetTextColor(0.5, 0.5, 0.5)
             end
         end })
@@ -498,6 +505,48 @@ function NS.RefreshWindow()
 end
 
 ---------------------------------------------------------
+--  SECTION: Reload prompt
+---------------------------------------------------------
+-- Closing the window with addons switched on or off asks whether to reload
+-- now. "Later" isn't asked again until the set of changes is different; the
+-- Reload button in the window keeps saying how many are waiting.
+local askedFor
+
+function AskReload()
+    local n, list, sig = NS.Pending()
+    if n == 0 then
+        askedFor = nil
+        return
+    end
+    if sig == askedFor then return end
+    askedFor = sig
+    local on, off = {}, {}
+    for _, entry in ipairs(list) do
+        local t = NS.IsEnabled(entry.name) and on or off
+        t[#t + 1] = entry.title
+    end
+    local text = "DrangedAddons\n\n"
+    if #on > 0 then text = text .. "Turning on: " .. table.concat(on, ", ") .. "\n" end
+    if #off > 0 then text = text .. "Turning off: " .. table.concat(off, ", ") .. "\n" end
+    text = text .. "\nThis happens at the next reload. Reload now?"
+    if StaticPopupDialogs and StaticPopup_Show then
+        StaticPopupDialogs["DRANGEDHUB_RELOAD"] = StaticPopupDialogs["DRANGEDHUB_RELOAD"] or {
+            text = "%s",
+            button1 = "Reload now",
+            button2 = "Later",
+            OnAccept = function() ReloadUI() end,
+            timeout = 0,
+            whileDead = true,
+            hideOnEscape = true,
+            preferredIndex = 3,
+        }
+        StaticPopup_Show("DRANGEDHUB_RELOAD", text)
+    else
+        NS.Print(n .. (n == 1 and " addon changes" or " addons change") .. " at the next reload (/reload).")
+    end
+end
+
+---------------------------------------------------------
 --  SECTION: Building the window
 ---------------------------------------------------------
 -- A thin X for the flat look. Nil when this client can't draw lines.
@@ -589,6 +638,11 @@ local function Build()
 
     local reload = UI.Button(side, "Reload UI", SIDE_W - 28, 24, function() ReloadUI() end)
     reload:SetPoint("BOTTOMLEFT", 14, 14)
+    -- says so while addons are switched on or off and waiting for a reload
+    UI.Track({ Refresh = function()
+        local n = NS.Pending()
+        reload:SetText(n > 0 and ("Reload to apply (" .. n .. ")") or "Reload UI")
+    end })
     local sizeLabel = UI.Text(side, "Window size", "GameFontHighlightSmall")
     sizeLabel:SetPoint("BOTTOMLEFT", 14, 53)
     sizeLabel:SetTextColor(0.7, 0.7, 0.7)
@@ -687,6 +741,7 @@ local function Build()
     frame:SetScript("OnHide", function()
         if current then Host.Park(current) end
         UI.CloseMenu()
+        AskReload()
     end)
     frame:SetScript("OnUpdate", OnUpdate)
     NS.ThemeRegisterWindow(frame)
