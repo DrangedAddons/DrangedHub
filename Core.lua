@@ -400,14 +400,39 @@ end
 ---------------------------------------------------------
 --  SECTION: Minimap buttons
 ---------------------------------------------------------
+-- An addon that gathers the minimap buttons into its own menu (Launchpad) hides them
+-- without touching the "hide" their addons saved. Asking it keeps the switches here
+-- honest: off while a button is collected, and turning one on puts it back.
+local function Collector()
+    local lp = rawget(_G, "Launchpad")
+    if type(lp) == "table" and type(lp.HidesButton) == "function" and type(lp.KeepButton) == "function" then
+        return lp
+    end
+end
+
+local function Collected(id)
+    local lp = Collector()
+    if not lp then return false end
+    local ok, hides = pcall(lp.HidesButton, id)
+    return (ok and hides) and true or false
+end
+
+local function Uncollect(id)
+    local lp = Collector()
+    if lp then pcall(lp.KeepButton, id, true) end
+end
+
 -- Returns { get, set } for an addon's minimap button, or nil when it has none.
 -- Most are LibDBIcon buttons: the saved table the addon registered is on the
 -- button, so hiding it here is remembered by the addon itself.
 function NS.Minimap(entry)
     if entry.isHub then
         return {
-            get = function() return not NS.db.minimap.hide end,
-            set = function(on) NS.SetLauncherShown(on) end,
+            get = function() return not NS.db.minimap.hide and not Collected(TITLE) end,
+            set = function(on)
+                if on then Uncollect(TITLE) end
+                NS.SetLauncherShown(on)
+            end,
         }
     end
     if not entry.loaded then return nil end
@@ -420,12 +445,18 @@ function NS.Minimap(entry)
     if not button then return nil end
     entry.mm = {
         get = function()
+            if Collected(id) then return false end
             if button.db then return not button.db.hide end
             return button:IsShown() and true or false
         end,
         set = function(on)
             if button.db then button.db.hide = not on end
-            if on then DBI:Show(id) else DBI:Hide(id) end
+            if on then
+                Uncollect(id)
+                DBI:Show(id)
+            else
+                DBI:Hide(id)
+            end
         end,
     }
     return entry.mm

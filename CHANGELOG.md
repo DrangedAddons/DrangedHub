@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.2.4
+- **Minimap switches work with Launchpad.** Launchpad gathers the other addons' minimap buttons into its menu without changing their own settings, so a switch here could say on for a button that wasn't on the minimap, and Show all didn't bring it back. A switch now reads off while Launchpad holds the button, and turning it on (or Show all) puts the button back on the minimap. Needs Launchpad 0.6.2 or later.
+
 ## 0.2.3
 - **Fixed:** the on/off switches under Overview > Installed addons did nothing. The hub named the character to the game in a form this client ignores, without an error. It now tries each form the game accepts and reads the state back to see which one took. If the game only takes the change for every character at once, it says so in chat once.
 - **A switch flips straight away** and its row says "on after a reload" or "off after a reload" until you reload.

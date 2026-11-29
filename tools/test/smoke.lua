@@ -242,6 +242,25 @@ Check(CraftRouteDB.minimap.hide == true, "and CraftRoute's own")
 Check(not DBI:GetMinimapButton("DrangedAddons").db.hide, "the hub's own button stays")
 NS.SetAllMinimap(true)
 Check(DBI:GetMinimapButton("CastCount"):IsShown(), "Show all brings them back")
+-- an addon that collects the minimap buttons (Launchpad) hides them without touching their saved "hide"
+do
+    local collected = { CastCount = true, DrangedAddons = true }
+    Launchpad = {
+        HidesButton = function(id) return collected[id] or false end,
+        KeepButton = function(id, on) collected[id] = (not on) or nil end,
+    }
+    local cc = NS.Minimap(NS.byName.CastCount)
+    Check(cc.get() == false, "a collected button's switch reads off, whatever its addon saved")
+    Check(NS.Minimap(NS.self).get() == false, "and so does the hub's own")
+    cc.set(true)
+    Check(cc.get() == true and not collected.CastCount, "turning the switch on takes the button back from the collector")
+    collected.VendorPoint = true
+    NS.SetAllMinimap(true)
+    Check(not collected.VendorPoint and NS.Minimap(NS.byName.VendorPoint).get() == true, "Show all does that for every addon's button")
+    NS.Minimap(NS.self).set(true)
+    Check(not collected.DrangedAddons and NS.Minimap(NS.self).get() == true, "and the hub's own switch for its own")
+    Launchpad = nil
+end
 -- load switches: the pretend client takes the character as WHO_FORM only
 Say("  (addon switches, client wants the character as: " .. WHO_FORM .. ")")
 Check(NS.IsEnabled("CastCount") == true and NS.IsEnabled("ZoneStyle") == false, "switches start as the game has them")
